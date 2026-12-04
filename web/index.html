@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Bisco search POC</title>
+  <script src="https://cdn.jsdelivr.net/npm/typesense-instantsearch-adapter@2/dist/typesense-instantsearch-adapter.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/instantsearch.js@4"></script>
+  <style>
+    body { font-family: sans-serif; max-width: 1000px; margin: 20px auto; display: flex; gap: 24px; flex-wrap: wrap; }
+    #filters { width: 220px; }
+    #main { flex: 1; min-width: 300px; }
+    .ais-Hits-list { list-style: none; padding: 0; }
+    .ais-Hits-item { border-bottom: 1px solid #ddd; padding: 10px 0; display: flex; gap: 12px; }
+    .ais-Hits-item img { width: 64px; height: 64px; object-fit: contain; }
+  </style>
+</head>
+<body>
+  <div id="filters">
+    <h4>Brand</h4><div id="brand"></div>
+    <h4>Category</h4><div id="category"></div>
+  </div>
+  <div id="main">
+    <div id="searchbox"></div>
+    <div id="hits"></div>
+  </div>
+  <script>
+    const adapter = new TypesenseInstantSearchAdapter({
+      server: {
+        apiKey: "localdevkey",
+        nodes: [{ host: "localhost", port: 8108, protocol: "http" }],
+      },
+      // Same fields and weights as quick.html, so result counts match
+      additionalSearchParameters: { query_by: "name,sku,brand,categories", query_by_weights: "4,3,2,1" },
+    });
+    // quick.html sends people here as index.html?q=... so start with that search
+    const startQuery = new URLSearchParams(location.search).get("q") || "";
+    const search = instantsearch({
+      indexName: "products",
+      searchClient: adapter.searchClient,
+      initialUiState: { products: { query: startQuery } },
+    });
+    search.addWidgets([
+      instantsearch.widgets.searchBox({ container: "#searchbox", placeholder: "Search products" }),
+      instantsearch.widgets.hits({
+        container: "#hits",
+        templates: {
+          item: (h, { html }) => html`<img src="${h.image}" /><div><strong>${h.name}</strong><br/>${h.sku} · ${h.brand}<br/>$${h.price}</div>`,
+        },
+      }),
+      instantsearch.widgets.refinementList({ container: "#brand", attribute: "brand" }),
+      instantsearch.widgets.refinementList({ container: "#category", attribute: "categories" }),
+    ]);
+    search.start();
+  </script>
+</body>
+</html>

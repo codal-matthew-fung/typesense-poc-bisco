@@ -1,0 +1,498 @@
+<title>Bisco Search Considerations</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&display=swap">
+<style>
+  /* Layout: one reading column, a contents strip under the header, wide tables scroll inside their own frames. */
+  :root {
+    --bg: #F9F9F9;
+    --surface: #FFFFFF;
+    --heading: #0B111F;
+    --body: #393C45;
+    --muted: #6B6E78;
+    --accent: #3416F5;
+    --accent-soft: #ECE9FE;
+    --line: #E3E4EA;
+    --gap: #8A4B00;
+    --gap-soft: #FDF1DE;
+    --sans: "DM Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono: "DM Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0B111F; --surface: #131B2D; --heading: #FFFFFF; --body: #F9F9F9; --muted: #A8ADBA;
+      --accent: #D7D5FD; --accent-soft: rgba(215, 213, 253, 0.14); --line: #263049;
+      --gap: #F3BC6B; --gap-soft: rgba(243, 188, 107, 0.12); color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0B111F; --surface: #131B2D; --heading: #FFFFFF; --body: #F9F9F9; --muted: #A8ADBA;
+    --accent: #D7D5FD; --accent-soft: rgba(215, 213, 253, 0.14); --line: #263049;
+    --gap: #F3BC6B; --gap-soft: rgba(243, 188, 107, 0.12); color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--body); font: 400 15px/1.6 var(--sans); }
+  a { color: var(--accent); text-underline-offset: 3px; }
+  a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+  h1, h2, h3 { color: var(--heading); text-wrap: balance; margin: 0; }
+  p { margin: 0; }
+  code, .f { font-family: var(--mono); font-size: 0.86em; color: var(--heading); }
+
+  .wrap {
+    max-width: 1060px; margin: 0 auto;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-block: 48px 96px;
+    display: grid; gap: 56px;
+  }
+  .prose { max-width: 68ch; }
+  .eyebrow { font: 500 12px var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+
+  /* Header */
+  header { display: grid; gap: 16px; }
+  h1 { font-size: clamp(30px, 5vw, 44px); line-height: 1.1; font-weight: 700; letter-spacing: -0.01em; }
+  .lede { font-size: 17px; max-width: 64ch; }
+  .status { display: grid; gap: 12px; padding: 20px 24px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+  .status h2 { font-size: 16px; }
+  .status ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
+  nav.toc { display: flex; flex-wrap: wrap; gap: 8px 18px; font: 400 13px var(--mono); }
+  nav.toc a { color: var(--heading); text-decoration: none; border-bottom: 1px solid var(--line); padding-bottom: 2px; }
+  nav.toc a:hover { color: var(--accent); border-color: var(--accent); }
+
+  /* Sections */
+  section { display: grid; gap: 20px; scroll-margin-top: 16px; }
+  section > h2 { font-size: 26px; line-height: 1.2; }
+  h3 { font-size: 17px; line-height: 1.3; }
+  .sub { display: grid; gap: 12px; }
+  .note { font-size: 13px; color: var(--muted); }
+
+  /* Tables */
+  .tbl { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+  table { width: 100%; border-collapse: collapse; min-width: 760px; font-size: 14px; }
+  th { font: 500 11px var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); text-align: left; padding: 12px 14px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  td { padding: 11px 14px; border-top: 1px solid var(--line); vertical-align: top; }
+  tr:first-child td { border-top: 0; }
+  td.f { white-space: nowrap; }
+  td.k { font-weight: 500; color: var(--heading); white-space: nowrap; }
+  .wide table { min-width: 880px; }
+
+  /* Pills and chips */
+  .st { display: inline-block; font: 500 11px var(--mono); padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+  .st-in { background: var(--accent-soft); color: var(--accent); }
+  .st-bc { border: 1px solid var(--line); color: var(--heading); }
+  .st-na { border: 1px dashed var(--muted); color: var(--muted); }
+  .r { display: inline-block; font: 400 11px var(--mono); color: var(--heading); border: 1px solid var(--line); background: var(--bg); border-radius: 4px; padding: 0 6px; margin: 1px 2px 1px 0; white-space: nowrap; }
+  .uv { display: inline-block; font: 500 10px var(--mono); letter-spacing: 0.04em; text-transform: uppercase; color: var(--gap); border: 1px solid currentColor; border-radius: 4px; padding: 0 5px; vertical-align: 1px; white-space: nowrap; }
+  .gaptxt { color: var(--gap); font-weight: 500; }
+  .legend { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; font-size: 13px; }
+  .legend span.lbl { color: var(--muted); }
+
+  .callout { padding: 16px 20px; border-radius: 12px; background: var(--gap-soft); color: var(--heading); max-width: 80ch; }
+  .callout strong { color: var(--gap); }
+
+  ul.rules { margin: 0; padding-left: 18px; display: grid; gap: 8px; max-width: 80ch; }
+
+  /* Comparison */
+  .compare { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .col { display: grid; align-content: start; gap: 12px; padding: 20px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; min-width: 0; }
+  .col dl { margin: 0; display: grid; gap: 10px; }
+  .col dt { font: 500 11px var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+  .col dd { margin: 0; font-size: 14px; }
+  .tag { justify-self: start; font: 500 11px var(--mono); padding: 2px 8px; border-radius: 999px; }
+  .tag.built { background: var(--accent-soft); color: var(--accent); }
+  .tag.next { border: 1px solid var(--line); color: var(--heading); }
+
+  /* Considerations */
+  .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 40px; }
+  .item { display: grid; gap: 8px; padding-top: 16px; border-top: 1px solid var(--line); min-width: 0; }
+  .decide { font-size: 14px; color: var(--heading); }
+  .decide b { font: 500 11px var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); margin-right: 6px; }
+
+  ol.q { margin: 0; padding-left: 22px; display: grid; gap: 10px; max-width: 80ch; }
+  ul.src { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 14px; }
+
+  @media (max-width: 860px) {
+    .compare, .grid2 { grid-template-columns: 1fr; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <p class="eyebrow">Typesense POC · Draft · 16 Nov 2026</p>
+    <h1>Bisco Search Considerations</h1>
+    <p class="lede">What the POC can retrieve for quick search, the search results page and category pages (PLP), and what the team needs to decide before building the rest. Everything here was checked against the BigCommerce sandbox.</p>
+
+    <div class="status">
+      <h2>Where the POC stands</h2>
+      <ul>
+        <li><strong>Quick search is built into the Bisco-BC theme.</strong> Suggested searches (typed letters in bold), product cards and an Articles &amp; Resources list come back from one Typesense request. If Typesense can't be reached, it falls back to BigCommerce search.</li>
+        <li><strong>Content is synced from the sandbox:</strong> 47 blog posts, 88 public pages, 28 documents (instructions, SDS, brochures) and 14 FAQs, 177 items in total.</li>
+        <li><strong>Proof point:</strong> "debond" matches no products but returns 7 articles. Today's BigCommerce search returns nothing for it.</li>
+        <li><strong>Not yet seen running in the theme.</strong> <code>stencil start</code> needs a Stencil CLI token, which isn't in the repo. The results were tested against live Typesense data in Node.</li>
+        <li><strong>Still on BigCommerce:</strong> the search results page and category pages. These are next.</li>
+      </ul>
+    </div>
+
+    <nav class="toc" aria-label="Contents">
+      <a href="#sync">Syncing with webhooks</a>
+      <a href="#retrievable">What's retrievable</a>
+      <a href="#surfaces">Quick search, search page, PLP</a>
+      <a href="#considerations">Considerations</a>
+      <a href="#questions">Open questions</a>
+      <a href="#sources">Sources</a>
+    </nav>
+  </header>
+
+  <!-- ============================================================ -->
+  <section id="sync">
+    <h2>Syncing with webhooks</h2>
+    <p class="prose">BigCommerce webhooks carry IDs only, so the receiver always fetches the current record and writes it to Typesense. The full-load scripts stay for the first load and for rebuilds: <code>import.js</code> (products), <code>suggestions.js</code> (search suggestions) and <code>sync-content.js</code> (posts, pages, documents, FAQs).</p>
+
+    <div class="tbl wide">
+      <table>
+        <thead>
+          <tr><th>What changes</th><th>Webhook events</th><th>Receiver does</th><th>Gap and options</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="k">Products</td>
+            <td><code>store/product/created</code>, <code>updated</code>, <code>deleted</code>. Updated covers price changes.</td>
+            <td>Fetch the product with images, upsert or delete it, then rebuild suggestions.</td>
+            <td>None for the fields we index.</td>
+          </tr>
+          <tr>
+            <td class="k">SKUs and stock</td>
+            <td><code>store/sku/created</code>, <code>updated</code>, <code>deleted</code>, <code>store/product/inventory/updated</code>, <code>store/sku/inventory/updated</code></td>
+            <td>Fetch the parent product. Only needed once we index stock or variant prices.</td>
+            <td>None.</td>
+          </tr>
+          <tr>
+            <td class="k">Categories</td>
+            <td><code>store/category/created</code>, <code>updated</code>, <code>deleted</code>, <code>store/channel/{channel_id}/categoryTree/updated</code></td>
+            <td>On a rename or move, reindex the products in that category. Products store category names today.</td>
+            <td>Storing category IDs on products (needed for PLP anyway) makes renames cheap.</td>
+          </tr>
+          <tr>
+            <td class="k">Brands</td>
+            <td><span class="gaptxt">No brand events.</span> Only brand metafield events exist.</td>
+            <td>Nothing to receive.</td>
+            <td>A brand rename won't reach Typesense. Options: manual resync, or a reconciliation pass. Renames are rare.</td>
+          </tr>
+          <tr>
+            <td class="k">Documents and FAQs</td>
+            <td><code>store/brand/metafield/created</code>, <code>updated</code>, <code>deleted</code>. The payload has the metafield ID, brand ID and namespace, but not the value.</td>
+            <td>Ignore namespaces other than <code>brand_data</code>. Fetch that brand's metafields and replace its documents and FAQs.</td>
+            <td>None.</td>
+          </tr>
+          <tr>
+            <td class="k">Web pages</td>
+            <td><code>store/channel/{channel_id}/page/created</code>, <code>updated</code>. <span class="gaptxt">No deleted event.</span></td>
+            <td>Fetch the page and its widget placements. Upsert it, or remove it if hidden, under a hidden parent or marked <code>noindex</code>.</td>
+            <td>Deleted pages stay searchable. Options: editors hide a page before deleting it (the update removes it), or a reconciliation pass.</td>
+          </tr>
+          <tr>
+            <td class="k">Page Builder widgets</td>
+            <td><span class="gaptxt">No widget or placement events.</span></td>
+            <td>Nothing to receive.</td>
+            <td>Editing widget text may not fire a page event <span class="uv">Unverified</span>. Options: editors re-save the page after Page Builder edits, a manual resync trigger, or reconciliation.</td>
+          </tr>
+          <tr>
+            <td class="k">Blog posts</td>
+            <td><span class="gaptxt">No blog post events.</span></td>
+            <td>Nothing to receive.</td>
+            <td>New and edited posts won't arrive by webhook. Options: a "Resync content" trigger the content team presses after publishing, a light check for posts only, or both.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="callout"><strong>Decision needed.</strong> Blog posts, deleted pages and Page Builder edits have no webhook. Each needs an editor habit, a manual resync trigger, or a small reconciliation job. A reconciliation job brings back a schedule, but only for content that has no webhook.</div>
+
+    <div class="sub">
+      <h3>Delivery rules to design for</h3>
+      <ul class="rules">
+        <li>The endpoint must be public HTTPS on port 443. BigCommerce can't reach a laptop, so the POC needs a hosted endpoint or a tunnel to receive anything.</li>
+        <li>Reply with 200 straight away and do the work afterwards. The docs say "200" in one place and "2xx" in another <span class="uv">Unverified</span>, so return 200.</li>
+        <li>Failed deliveries are retried 11 times over 48 hours (from 1 minute to 24 hours apart). After the last failure the webhook is switched off and an email is sent. Webhooks also switch off after 90 days without events.</li>
+        <li>The same event can arrive twice. Store each payload's <code>hash</code> and skip repeats.</li>
+        <li>The docs list no ordering guarantee. Always fetch the current record rather than applying events in the order they arrive.</li>
+        <li>If fewer than 90% of deliveries succeed in a two-minute window, the domain is blocked for three minutes.</li>
+        <li>Limits: 10 webhooks per store, app and event, and one per store, app, event and destination.</li>
+        <li>Registering webhooks changes the store's configuration, so it needs the team's sign-off first. The docs don't say which API scope creating them needs <span class="uv">Unverified</span>.</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ============================================================ -->
+  <section id="retrievable">
+    <h2>What's retrievable</h2>
+    <p class="prose">For each kind of result, which fields Typesense holds now, which BigCommerce has but we don't index yet, and where each field would be used. Counts are from the sandbox.</p>
+
+    <div class="legend">
+      <span class="lbl">Status</span>
+      <span class="st st-in">Indexed</span>
+      <span class="st st-bc">In BigCommerce</span>
+      <span class="st st-na">Not available</span>
+      <span class="lbl">Use</span>
+      <span class="r">show</span><span class="r">search</span><span class="r">facet</span><span class="r">sort</span><span class="r">boost</span>
+    </div>
+    <p class="note">"search" means the field is matched against what the shopper typed. "facet" means it can be a filter. "boost" means it changes ranking without being shown.</p>
+
+    <div class="sub">
+      <h3>Products · 91 visible</h3>
+      <div class="tbl wide">
+        <table>
+          <thead><tr><th>Field</th><th>Status</th><th>Quick search</th><th>Search page</th><th>PLP</th><th>Notes</th></tr></thead>
+          <tbody>
+            <tr><td class="f">name</td><td><span class="st st-in">Indexed</span></td><td><span class="r">show</span><span class="r">search</span></td><td><span class="r">show</span><span class="r">search</span></td><td><span class="r">show</span></td><td>Weighted highest.</td></tr>
+            <tr><td class="f">sku</td><td><span class="st st-in">Indexed</span></td><td><span class="r">show</span><span class="r">search</span></td><td><span class="r">show</span><span class="r">search</span></td><td><span class="r">show</span></td><td>Partial SKUs work ("B-72").</td></tr>
+            <tr><td class="f">brand</td><td><span class="st st-in">Indexed</span></td><td><span class="r">search</span></td><td><span class="r">facet</span><span class="r">search</span></td><td><span class="r">facet</span></td><td>Brand names are inconsistent (e.g. "THERACEM" vs "TheraCem®").</td></tr>
+            <tr><td class="f">categories (names)</td><td><span class="st st-in">Indexed</span></td><td><span class="r">search</span></td><td><span class="r">facet</span></td><td></td><td>Names only. Includes housekeeping categories like "Test Category".</td></tr>
+            <tr><td class="f">category IDs</td><td><span class="st st-bc">In BigCommerce</span></td><td></td><td><span class="r">facet</span></td><td><span class="r">facet</span></td><td>Needed to scope a category page reliably.</td></tr>
+            <tr><td class="f">price</td><td><span class="st st-in">Indexed</span></td><td><span class="r">show</span></td><td><span class="r">show</span><span class="r">sort</span><span class="r">facet</span></td><td><span class="r">show</span><span class="r">sort</span><span class="r">facet</span></td><td>Base catalogue price only. 14 products have price 0.</td></tr>
+            <tr><td class="f">sale_price, retail_price</td><td><span class="st st-bc">In BigCommerce</span></td><td><span class="r">show</span></td><td><span class="r">show</span></td><td><span class="r">show</span></td><td>For a struck-through price. Only 1 sandbox product is on sale.</td></tr>
+            <tr><td class="f">customer group or price list price</td><td><span class="st st-na">Not available</span></td><td></td><td></td><td></td><td>Varies per buyer. See Pricing and B2B.</td></tr>
+            <tr><td class="f">image</td><td><span class="st st-in">Indexed</span></td><td><span class="r">show</span></td><td><span class="r">show</span></td><td><span class="r">show</span></td><td>Stored as a thumbnail; the page swaps in the standard size.</td></tr>
+            <tr><td class="f">url</td><td><span class="st st-in">Indexed</span></td><td><span class="r">show</span></td><td><span class="r">show</span></td><td><span class="r">show</span></td><td>Used as the link.</td></tr>
+            <tr><td class="f">description</td><td><span class="st st-bc">In BigCommerce</span></td><td></td><td><span class="r">search</span></td><td></td><td>85 of 91 have one. Would let terms like "light-cured" match.</td></tr>
+            <tr><td class="f">custom fields</td><td><span class="st st-bc">In BigCommerce</span></td><td></td><td><span class="r">show</span><span class="r">search</span></td><td><span class="r">show</span></td><td>For example <code>short_description</code>.</td></tr>
+            <tr><td class="f">is_featured</td><td><span class="st st-bc">In BigCommerce</span></td><td></td><td><span class="r">boost</span></td><td><span class="r">boost</span></td><td>9 featured.</td></tr>
+            <tr><td class="f">total_sold</td><td><span class="st st-bc">In BigCommerce</span></td><td></td><td><span class="r">sort</span></td><td><span class="r">sort</span><span class="r">boost</span></td><td>53 have sales. The simplest "top products per category".</td></tr>
+            <tr><td class="f">sort_order</td><td><span class="st st-bc">In BigCommerce</span></td><td></td><td></td><td><span class="r">sort</span></td><td>Merchandiser ordering already set in BigCommerce.</td></tr>
+            <tr><td class="f">inventory_level, availability</td><td><span class="st st-bc">In BigCommerce</span></td><td></td><td><span class="r">facet</span></td><td><span class="r">facet</span></td><td>"In stock" filter. Needs the stock webhooks.</td></tr>
+            <tr><td class="f">variants and options</td><td><span class="st st-bc">In BigCommerce</span></td><td></td><td><span class="r">show</span></td><td><span class="r">show</span></td><td>For "from $x" prices on products with variants.</td></tr>
+            <tr><td class="f">is_price_hidden</td><td><span class="st st-bc">In BigCommerce</span></td><td><span class="r">show</span></td><td><span class="r">show</span></td><td><span class="r">show</span></td><td>Hide the price when set.</td></tr>
+            <tr><td class="f">reviews rating and count</td><td><span class="st st-bc">In BigCommerce</span></td><td></td><td><span class="r">sort</span></td><td><span class="r">sort</span></td><td>No reviews in the sandbox.</td></tr>
+            <tr><td class="f">search_keywords</td><td><span class="st st-bc">In BigCommerce</span></td><td><span class="r">search</span></td><td><span class="r">search</span></td><td></td><td>None set in the sandbox. Could hold synonyms merchandisers control.</td></tr>
+            <tr><td class="f">market or region</td><td><span class="st st-na">Not available</span></td><td></td><td><span class="r">facet</span></td><td><span class="r">facet</span></td><td>No such field today. Needed for the geography pain point.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="sub">
+      <h3>Search suggestions · 342 phrases</h3>
+      <div class="tbl">
+        <table>
+          <thead><tr><th>Field</th><th>Status</th><th>Quick search</th><th>Search page</th><th>Notes</th></tr></thead>
+          <tbody>
+            <tr><td class="f">phrase</td><td><span class="st st-in">Indexed</span></td><td><span class="r">show</span><span class="r">search</span></td><td><span class="r">show</span></td><td>Built from product names and categories. Typesense marks the typed letters for bolding. Could feed "related searches".</td></tr>
+            <tr><td class="f">count</td><td><span class="st st-in">Indexed</span></td><td><span class="r">sort</span></td><td></td><td>How many products use the phrase.</td></tr>
+            <tr><td class="f">word_count</td><td><span class="st st-in">Indexed</span></td><td><span class="r">sort</span></td><td></td><td>Tie-break: shorter phrases first.</td></tr>
+            <tr><td class="f">real shopper searches</td><td><span class="st st-na">Not available</span></td><td><span class="r">show</span></td><td></td><td>Needs Typesense analytics once live.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="sub">
+      <h3>Articles · 47 published blog posts, including 9 videos and 1 podcast</h3>
+      <div class="tbl">
+        <table>
+          <thead><tr><th>Field</th><th>Status</th><th>Quick search</th><th>Search page</th><th>Notes</th></tr></thead>
+          <tbody>
+            <tr><td class="f">title</td><td><span class="st st-in">Indexed</span></td><td><span class="r">show</span><span class="r">search</span></td><td><span class="r">show</span><span class="r">search</span></td><td>Weighted highest.</td></tr>
+            <tr><td class="f">body text</td><td><span class="st st-in">Indexed</span></td><td><span class="r">search</span></td><td><span class="r">search</span><span class="r">show</span></td><td>39 of 47 have real text. Search page can show a snippet.</td></tr>
+            <tr><td class="f">summary</td><td><span class="st st-in">Indexed</span></td><td></td><td><span class="r">show</span></td><td>45 of 48 have one.</td></tr>
+            <tr><td class="f">tags</td><td><span class="st st-in">Indexed</span></td><td><span class="r">search</span></td><td><span class="r">facet</span></td><td>Cleaned of "#" and case duplicates. Still mixes topics (Adhesion) with formats (Read, Watch, Blog).</td></tr>
+            <tr><td class="f">format</td><td><span class="st st-in">Indexed</span></td><td><span class="r">show</span></td><td><span class="r">show</span><span class="r">facet</span></td><td>Video or Podcast, taken from the Watch and Listen tags.</td></tr>
+            <tr><td class="f">published date</td><td><span class="st st-in">Indexed</span></td><td></td><td><span class="r">sort</span><span class="r">show</span></td><td>Newest first.</td></tr>
+            <tr><td class="f">url</td><td><span class="st st-in">Indexed</span></td><td><span class="r">show</span></td><td><span class="r">show</span></td><td>Used as the link.</td></tr>
+            <tr><td class="f">author</td><td><span class="st st-bc">In BigCommerce</span></td><td></td><td><span class="r">show</span><span class="r">facet</span></td><td>Set on 17 of 48.</td></tr>
+            <tr><td class="f">thumbnail</td><td><span class="st st-bc">In BigCommerce</span></td><td></td><td><span class="r">show</span></td><td>Set on 9 of 48.</td></tr>
+            <tr><td class="f">meta description</td><td><span class="st st-bc">In BigCommerce</span></td><td></td><td><span class="r">show</span></td><td>Fallback when there's no summary.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="sub">
+      <h3>Pages · 88 public pages</h3>
+      <div class="tbl">
+        <table>
+          <thead><tr><th>Field</th><th>Status</th><th>Quick search</th><th>Search page</th><th>Notes</th></tr></thead>
+          <tbody>
+            <tr><td class="f">title</td><td><span class="st st-in">Indexed</span></td><td><span class="r">show</span><span class="r">search</span></td><td><span class="r">show</span><span class="r">search</span></td><td>Every page is findable by title.</td></tr>
+            <tr><td class="f">body and widget text</td><td><span class="st st-in">Indexed</span></td><td><span class="r">search</span></td><td><span class="r">search</span><span class="r">show</span></td><td>Page body plus Page Builder widget text. 38 pages have useful text; about 40 procedure pages have none.</td></tr>
+            <tr><td class="f">search keywords</td><td><span class="st st-in">Indexed</span></td><td><span class="r">search</span></td><td><span class="r">search</span></td><td>Also the <code>noindex</code> switch.</td></tr>
+            <tr><td class="f">meta description</td><td><span class="st st-in">Indexed</span></td><td></td><td><span class="r">show</span></td><td>Mostly empty in the sandbox.</td></tr>
+            <tr><td class="f">url</td><td><span class="st st-in">Indexed</span></td><td><span class="r">show</span></td><td><span class="r">show</span></td><td>Used as the link.</td></tr>
+            <tr><td class="f">parent page</td><td><span class="st st-bc">In BigCommerce</span></td><td></td><td><span class="r">facet</span></td><td>Could group results by section, such as Education.</td></tr>
+            <tr><td class="f">hero image</td><td><span class="st st-na">Not available</span></td><td></td><td></td><td>Sits inside widget settings, not reliably extractable.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="sub">
+      <h3>Documents · 28 with files (instructions, SDS, brochures)</h3>
+      <div class="tbl">
+        <table>
+          <thead><tr><th>Field</th><th>Status</th><th>Quick search</th><th>Search page</th><th>Notes</th></tr></thead>
+          <tbody>
+            <tr><td class="f">name</td><td><span class="st st-in">Indexed</span></td><td><span class="r">show</span><span class="r">search</span></td><td><span class="r">show</span><span class="r">search</span></td><td>Stored on each brand as metafields (<code>brand_data</code>).</td></tr>
+            <tr><td class="f">document type</td><td><span class="st st-in">Indexed</span></td><td><span class="r">show</span><span class="r">search</span></td><td><span class="r">facet</span></td><td>Typing "sds" or "instructions" finds that type.</td></tr>
+            <tr><td class="f">brand</td><td><span class="st st-in">Indexed</span></td><td><span class="r">show</span><span class="r">search</span></td><td><span class="r">facet</span></td><td></td></tr>
+            <tr><td class="f">language</td><td><span class="st st-in">Indexed</span></td><td><span class="r">show</span></td><td><span class="r">facet</span></td><td>SDS only. Values are messy (one says "SDS").</td></tr>
+            <tr><td class="f">file url</td><td><span class="st st-in">Indexed</span></td><td><span class="r">show</span></td><td><span class="r">show</span></td><td>Opens the PDF in a new tab.</td></tr>
+            <tr><td class="f">archived</td><td><span class="st st-in">Indexed</span></td><td></td><td><span class="r">facet</span></td><td>Hidden from quick search. 6 archived.</td></tr>
+            <tr><td class="f">revision date</td><td><span class="st st-bc">In BigCommerce</span></td><td></td><td><span class="r">show</span><span class="r">sort</span></td><td>Instructions only.</td></tr>
+            <tr><td class="f">thumbnail</td><td><span class="st st-bc">In BigCommerce</span></td><td></td><td><span class="r">show</span></td><td>Brochures only.</td></tr>
+            <tr><td class="f">PDF text</td><td><span class="st st-na">Not available</span></td><td></td><td></td><td>The API gives a link only. Searching inside PDFs means downloading and extracting each file.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="sub">
+      <h3>FAQs · 14</h3>
+      <div class="tbl">
+        <table>
+          <thead><tr><th>Field</th><th>Status</th><th>Quick search</th><th>Search page</th><th>Notes</th></tr></thead>
+          <tbody>
+            <tr><td class="f">question</td><td><span class="st st-in">Indexed</span></td><td><span class="r">show</span><span class="r">search</span></td><td><span class="r">show</span><span class="r">search</span></td><td>"activator" finds the FAQ that answers it.</td></tr>
+            <tr><td class="f">answer</td><td><span class="st st-in">Indexed</span></td><td><span class="r">search</span></td><td><span class="r">show</span></td><td>Sandbox answers are placeholder text.</td></tr>
+            <tr><td class="f">brand</td><td><span class="st st-in">Indexed</span></td><td><span class="r">show</span></td><td><span class="r">facet</span></td><td></td></tr>
+            <tr><td class="f">link</td><td><span class="st st-in">Indexed</span></td><td><span class="r">show</span></td><td><span class="r">show</span></td><td>Points at the brand page as a stand-in. FAQs actually appear on product pages.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="sub">
+      <h3>Categories and brands · 46 categories, 53 brands</h3>
+      <div class="tbl">
+        <table>
+          <thead><tr><th>Field</th><th>Status</th><th>Quick search</th><th>Search page</th><th>PLP</th><th>Notes</th></tr></thead>
+          <tbody>
+            <tr><td class="f">category name, ID, parent</td><td><span class="st st-bc">In BigCommerce</span></td><td><span class="r">show</span></td><td><span class="r">facet</span></td><td><span class="r">facet</span></td><td>Quick search could list matching categories. Parent IDs give a facet tree.</td></tr>
+            <tr><td class="f">category default sort, sort order</td><td><span class="st st-bc">In BigCommerce</span></td><td></td><td></td><td><span class="r">sort</span></td><td>Keeps each category's existing default ordering.</td></tr>
+            <tr><td class="f">category description, image</td><td><span class="st st-bc">In BigCommerce</span></td><td></td><td></td><td><span class="r">show</span></td><td>Already rendered by the theme on the category page.</td></tr>
+            <tr><td class="f">brand name, image, url</td><td><span class="st st-bc">In BigCommerce</span></td><td><span class="r">show</span></td><td><span class="r">facet</span></td><td><span class="r">facet</span></td><td>Only the brand name is stored today, on each product.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ -->
+  <section id="surfaces">
+    <h2>Quick search, search page, PLP</h2>
+    <p class="prose">The three places share one Typesense setup but do different jobs, so they need different data.</p>
+    <div class="compare">
+      <div class="col">
+        <span class="tag built">Built</span>
+        <h3>Quick search</h3>
+        <dl>
+          <div><dt>Job</dt><dd>Get people to the right thing in a few keystrokes.</dd></div>
+          <div><dt>Shows</dt><dd>6 suggested searches, 4 products, 4 content items.</dd></div>
+          <div><dt>Needs</dt><dd>Prefix matching, typo tolerance and highlighting. No filters or paging.</dd></div>
+          <div><dt>Could add</dt><dd>Matching categories and brands, sale prices, and "View all" landing on the Typesense search page.</dd></div>
+        </dl>
+      </div>
+      <div class="col">
+        <span class="tag next">Next</span>
+        <h3>Search results page</h3>
+        <dl>
+          <div><dt>Job</dt><dd>Browse everything that matches a search.</dd></div>
+          <div><dt>Shows</dt><dd>A product grid with filters (brand, category, price, stock), sorting (relevance, price, best sellers, newest) and paging. A content tab or section filtered by type (articles, videos, pages, documents, FAQs) with snippets.</dd></div>
+          <div><dt>Needs</dt><dd>Description and custom fields indexed, category IDs, sale prices, and the same counts quick search shows.</dd></div>
+          <div><dt>Keeps</dt><dd>The theme's existing search page layout and product cards. BigCommerce results stay as the fallback.</dd></div>
+        </dl>
+      </div>
+      <div class="col">
+        <span class="tag next">Next</span>
+        <h3>Category pages (PLP)</h3>
+        <dl>
+          <div><dt>Job</dt><dd>Show a category's products, best ones first.</dd></div>
+          <div><dt>Shows</dt><dd>The category's products, filters within it, sorting and paging.</dd></div>
+          <div><dt>Needs</dt><dd>Category IDs on products, plus <code>total_sold</code>, <code>is_featured</code> and <code>sort_order</code> for ranking. A way to pin products per category, using Typesense rules or pinned results <span class="uv">To confirm</span>.</dd></div>
+          <div><dt>Pain point</dt><dd>"Top products per category" without the complexity that pushed Bisco off Nosto.</dd></div>
+        </dl>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ -->
+  <section id="considerations">
+    <h2>Considerations</h2>
+    <div class="grid2">
+      <div class="item">
+        <h3>Pricing and B2B</h3>
+        <p>Typesense holds the base catalogue price. Price lists, customer groups and B2B Edition company pricing can change what a signed-in buyer pays, so an indexed price can be wrong for them. The theme hides prices from guests when <code>hide_price_from_guests</code> is on, and quick search follows that rule.</p>
+        <p class="decide"><b>Decide</b>Hide prices in search for signed-in buyers, fetch live prices for the visible products after results load, or index a price per customer group (more records to keep in sync).</p>
+      </div>
+      <div class="item">
+        <h3>Page Builder content</h3>
+        <p>Widget text is pulled out by rules that drop IDs, file names, CSS and scripts. A spot check found no clutter left. About 40 procedure pages still have no text because their widgets aren't attached to the page record. Their titles still match.</p>
+        <p class="decide"><b>Decide</b>Do procedure pages need full-text search, and where does their content actually live?</p>
+      </div>
+      <div class="item">
+        <h3>What's left out</h3>
+        <p>Hidden pages and anything under a hidden parent (this removes every B2B Edition account page), pages with "test" in the name or URL, a short internal list, and any page with <code>noindex</code> in its search keywords. Archived documents and documents without a file are skipped.</p>
+        <p class="decide"><b>Decide</b>Adopt <code>noindex</code> as the content team's way to hide a page, no developer needed.</p>
+      </div>
+      <div class="item">
+        <h3>Data quality</h3>
+        <p>The sandbox has placeholder content (lorem ipsum FAQ answers, "Super cool pdf 001"). Blog tags mix topics and formats, with spelling variants. SDS languages are inconsistent, brand names vary in case and symbols, and 14 products have a price of 0.</p>
+        <p class="decide"><b>Decide</b>Test relevance against production content before judging results, and agree who tidies tags and brand names.</p>
+      </div>
+      <div class="item">
+        <h3>Security and hosting</h3>
+        <p>The POC uses the Typesense admin key in the browser. A live site needs a search-only scoped key (which can also lock filters, such as hiding archived documents), Typesense served over HTTPS, and CORS limited to the storefront domains. The hosted sandbox can't reach a laptop, so it falls back to BigCommerce search today.</p>
+        <p class="decide"><b>Decide</b>Typesense Cloud or self-hosted, and who owns it.</p>
+      </div>
+      <div class="item">
+        <h3>Fallback and hand-off</h3>
+        <p>If Typesense is unreachable, quick search uses BigCommerce search, so the header search never breaks. "View all results" still goes to BigCommerce's <code>search.php</code>, so its count can differ from the button until the search page uses Typesense.</p>
+        <p class="decide"><b>Decide</b>Keep the BigCommerce fallback on the search page and PLP too.</p>
+      </div>
+      <div class="item">
+        <h3>Geography</h3>
+        <p>International products are fully hidden today, and Geotargetly only redirects. Typesense can filter results by a market field per visitor, but BigCommerce has no such field yet. This is a separate pain point for later.</p>
+        <p class="decide"><b>Decide</b>Where the "sold in this market" data should live.</p>
+      </div>
+      <div class="item">
+        <h3>Suggestions</h3>
+        <p>Suggested searches are built from catalogue phrases because there's no search history yet. Once live, Typesense analytics can record real searches and feed popular ones. Suggestions need rebuilding when products change, which takes about a second at today's catalogue size.</p>
+        <p class="decide"><b>Decide</b>Turn on search analytics at launch.</p>
+      </div>
+      <div class="item">
+        <h3>Sandbox and production</h3>
+        <p>Every number on this page comes from the sandbox. Production has more and better content. It needs its own read-only API account (Products and Content) and its own webhooks.</p>
+        <p class="decide"><b>Decide</b>When to point the POC at production data.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ -->
+  <section id="questions">
+    <h2>Open questions</h2>
+    <ol class="q">
+      <li>Where will the webhook receiver run: a serverless function, the existing bisco-BE Django app (which already talks to BigCommerce), or somewhere else?</li>
+      <li>For content without webhooks (blog posts, deleted pages, Page Builder edits): editor habit, manual resync trigger, or a small reconciliation job?</li>
+      <li>Should signed-in B2B buyers see prices in search, and where should those prices come from?</li>
+      <li>Do procedure pages need full-text search?</li>
+      <li>Which filters matter most on the search page and on category pages?</li>
+      <li>How should merchandisers pin or boost products per category: in BigCommerce (featured, sort order) or in a Typesense rules screen?</li>
+      <li>Can we get a read-only production API account to test relevance on real content?</li>
+      <li>Should FAQs link to a product page instead of the brand page?</li>
+      <li>For geography: what is the source of truth for which products sell in which market?</li>
+    </ol>
+  </section>
+
+  <!-- ============================================================ -->
+  <section id="sources">
+    <h2>Sources</h2>
+    <ul class="src">
+      <li><a href="https://developer.bigcommerce.com/docs/integrations/webhooks/events">BigCommerce webhook events</a></li>
+      <li><a href="https://developer.bigcommerce.com/docs/integrations/webhooks/events/channels">BigCommerce channel webhooks (pages, category trees)</a></li>
+      <li><a href="https://developer.bigcommerce.com/docs/integrations/webhooks">BigCommerce webhooks overview (payloads, retries, limits)</a></li>
+      <li>Field and count checks: BigCommerce sandbox catalog, blog and pages APIs, and the local Typesense collections, 16 Nov 2026.</li>
+    </ul>
+    <p class="note">Items marked <span class="uv">Unverified</span> or <span class="uv">To confirm</span> weren't stated clearly in the docs or haven't been tested yet. Parts of the webhook event pages were truncated when read, so the "no blog post event" and "no page deleted event" findings came partly from a summary of those pages.</p>
+  </section>
+</div>

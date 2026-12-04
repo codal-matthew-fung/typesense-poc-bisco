@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Quick search POC</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/typesense@1/dist/typesense.min.js"></script>
+  <style>
+    :root {
+      --bg: #F9F9F9;
+      --surface: #FFFFFF;
+      --card: #F1F1F3;
+      --heading: #0B111F;
+      --body: #393C45;
+      --muted: #6E717B;
+      --accent: #3416F5;
+      --accent-ink: #FFFFFF;
+      --border: #E4E5EA;
+      --field: #F4F4F6;
+      --backdrop: rgba(11, 17, 31, 0.5);
+      --bar-h: 36px;
+      --sans: "DM Sans", system-ui, sans-serif;
+      --mono: "DM Mono", ui-monospace, monospace;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0B111F;
+        --surface: #121A2C;
+        --card: #1A2338;
+        --heading: #FFFFFF;
+        --body: #F9F9F9;
+        --muted: #A7ACB8;
+        --accent: #D7D5FD;
+        --accent-ink: #0B111F;
+        --border: #263049;
+        --field: #1A2338;
+        --backdrop: rgba(0, 0, 0, 0.6);
+      }
+    }
+
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--body); font: 400 15px/1.5 var(--sans); }
+    a { color: var(--accent); }
+    .shell { max-width: 1280px; margin: 0 auto; padding: 0 24px; }
+    .is-srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+    /* ---------- Header (mirrors the Stencil header) ---------- */
+    .header { position: sticky; top: 0; z-index: 100; background: var(--surface); border-bottom: 1px solid var(--border); transition: transform 0.3s; }
+    .header__bar { height: var(--bar-h); display: flex; align-items: center; justify-content: center; background: var(--heading); color: var(--bg); font: 400 12px var(--mono); letter-spacing: 0.02em; }
+    .header__inner { display: flex; align-items: center; gap: 24px; height: 76px; }
+    .logo { font-weight: 700; font-size: 22px; letter-spacing: 0.08em; color: var(--heading); text-decoration: none; }
+    .header__aside { margin-left: auto; display: flex; align-items: center; gap: 16px; }
+    .icon-btn { display: inline-flex; padding: 8px; color: var(--heading); background: none; border: 0; cursor: pointer; }
+
+    /* The small pill search that sits in the header */
+    .search { position: relative; width: 300px; transition: transform 0.3s; }
+    .search__field { width: 100%; height: 46px; padding: 0 20px 0 44px; border: 1px solid var(--border); border-radius: 999px; background: var(--field); color: var(--heading); font: inherit; }
+    .search__field:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .search-trigger { position: absolute; left: 6px; top: 50%; transform: translateY(-50%); display: inline-flex; padding: 8px; background: none; border: 0; color: var(--heading); cursor: pointer; }
+
+    /* ---------- The overlay that drops down when you search ---------- */
+    .search-overlay { position: absolute; top: 0; left: 0; right: 0; max-height: 100vh; overflow-y: auto; padding: calc(var(--bar-h) + 20px) 0 56px; background: var(--surface); box-shadow: 0 4px 10px rgba(0, 0, 0, 0.15); opacity: 0; pointer-events: none; transition: opacity 0.3s ease-in-out; }
+    .header.search-active { transform: translateY(calc(-1 * var(--bar-h))); }
+    .header.search-active .search-overlay { opacity: 1; pointer-events: auto; }
+    .search_modal_overlay { position: fixed; inset: 0; background: var(--backdrop); z-index: 99; display: none; }
+    .search_modal_overlay.is-visible { display: block; }
+
+    .search__row { display: flex; align-items: center; gap: 20px; padding-left: 25%; }
+    .search-large { position: relative; flex: 1; max-width: 640px; }
+    .search-large .search__field { height: 52px; font-size: 16px; }
+    .search__close { font: 500 13px var(--mono); color: var(--heading); text-decoration: none; }
+    .search__close:hover { color: var(--accent); }
+
+    /* ---------- Results: Searches on the left, products on the right ---------- */
+    .qs-results:not(:empty) { margin-top: 40px; }
+    .qs-grid { display: grid; grid-template-columns: 240px 1fr; gap: 48px; }
+    .qs-results h4 { margin: 0 0 20px; font-size: 20px; font-weight: 700; color: var(--heading); }
+    .qs-searches ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+    .qs-searches a { color: var(--body); text-decoration: none; }
+    .qs-searches a:hover, .qs-searches a:focus-visible { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+    /* Typesense wraps the part you typed in <mark>. We just make it bold. */
+    .qs-searches mark { background: none; color: var(--heading); font-weight: 700; }
+    .qs-searches a:hover mark { color: inherit; }
+
+    .qs-products__head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
+    .qs-products__head h4 { margin: 0; }
+    .qs-viewall { display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; border-radius: 8px; background: var(--accent); color: var(--accent-ink); font-weight: 500; text-decoration: none; white-space: nowrap; }
+    .qs-viewall:hover { filter: brightness(1.1); }
+    .qs-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+    .qs-card { display: flex; flex-direction: column; gap: 12px; padding: 12px; border-radius: 12px; background: var(--card); color: var(--heading); text-decoration: none; transition: transform 0.15s; }
+    .qs-card:hover { transform: translateY(-2px); }
+    .qs-card__img { aspect-ratio: 1; display: grid; place-items: center; border-radius: 8px; background: #FFFFFF; overflow: hidden; }
+    .qs-card__img img { width: 85%; height: 85%; object-fit: contain; }
+    .qs-card__img span { font: 12px var(--mono); color: #6E717B; }
+    .qs-card__body { display: flex; flex-direction: column; gap: 6px; padding: 0 4px 4px; }
+    .qs-card__name { font-weight: 500; line-height: 1.3; }
+    .qs-card__price { font-weight: 700; }
+    .qs-tag { align-self: flex-start; font: 400 11px var(--mono); color: var(--muted); }
+    .qs-message { margin: 0; font-size: 20px; font-weight: 700; color: var(--heading); }
+    .qs-empty { margin: 0; color: var(--muted); }
+
+    /* ---------- Page body (just something for the backdrop to cover) ---------- */
+    main.shell { padding-top: 64px; padding-bottom: 64px; }
+    main h1 { margin: 0 0 12px; font-size: 36px; line-height: 1.15; color: var(--heading); }
+    main p { max-width: 620px; }
+    .tries { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+    .try { padding: 6px 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--heading); font: 400 13px var(--mono); cursor: pointer; }
+    .try:hover { border-color: var(--accent); color: var(--accent); }
+
+    /* ---------- Small screens ---------- */
+    @media (max-width: 1023px) {
+      .search__row { padding-left: 0; }
+      .qs-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 767px) {
+      .shell { padding: 0 16px; }
+      .header .search { width: auto; }
+      .header .search .search__field { display: none; } /* just the icon, like Stencil on mobile */
+      .header .search .search-trigger { position: static; transform: none; }
+      .search-overlay { height: 100vh; }
+      .qs-grid { grid-template-columns: 1fr; gap: 32px; }
+      .qs-products__head { flex-wrap: wrap; }
+      main h1 { font-size: 28px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="header" id="header">
+    <div class="header__bar">Typesense quick search POC</div>
+    <div class="shell header__inner">
+      <a class="logo" href="#">BISCO</a>
+
+      <div class="header__aside">
+        <!-- Small search in the header. Typing here opens the overlay. -->
+        <form class="search" id="pill-form" role="search">
+          <label for="search__field" class="is-srOnly">Search</label>
+          <input id="search__field" class="search__field" type="search" placeholder="Search for product or SKU" autocomplete="off" />
+          <button type="button" class="search-trigger" id="open-search" aria-label="Open search" aria-controls="search-overlay" aria-expanded="false" data-open-search>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5.5 5.5"/></svg>
+          </button>
+        </form>
+        <a class="icon-btn" href="#" aria-label="Account">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></svg>
+        </a>
+        <a class="icon-btn" href="#" aria-label="Cart">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 3h3l2.4 11h11.2L21 6H6.2"/><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/></svg>
+        </a>
+      </div>
+    </div>
+
+    <!-- The overlay. Hidden (opacity 0) until the header gets "search-active". -->
+    <div class="search-overlay" id="search-overlay">
+      <div class="shell">
+        <div class="search__row">
+          <form class="search-large" id="large-form" role="search">
+            <label for="search__field-expanded" class="is-srOnly">Search</label>
+            <input id="search__field-expanded" class="search__field" type="search" placeholder="Search for product or SKU" autocomplete="off" />
+            <button type="submit" class="search-trigger" aria-label="Search">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5.5 5.5"/></svg>
+            </button>
+          </form>
+          <a href="#" class="search__close" id="close-search">Cancel</a>
+        </div>
+        <div class="qs-results" id="results"></div>
+        <p class="is-srOnly" role="status" aria-live="polite" id="status"></p>
+      </div>
+    </div>
+  </header>
+
+  <div class="search_modal_overlay" id="backdrop"></div>
+
+  <main class="shell">
+    <h1>Quick search, powered by Typesense</h1>
+    <p>Start typing in the header search. Suggested searches appear on the left with the part you typed in bold, and matching products appear on the right.</p>
+    <div class="tries">
+      <button class="try" data-open-search data-try="por">por</button>
+      <button class="try" data-open-search data-try="cem">cem</button>
+      <button class="try" data-open-search data-try="dual s">dual s</button>
+      <button class="try" data-open-search data-try="B-72">B-72 (SKU)</button>
+      <button class="try" data-open-search data-try="porcelian">porcelian (typo)</button>
+    </div>
+  </main>
+
+  <script>
+    // =====================================================================
+    // 1. Settings
+    // =====================================================================
+    const client = new Typesense.Client({
+      nodes: [{ host: "localhost", port: 8108, protocol: "http" }],
+      apiKey: "localdevkey", // POC only. A live site uses a search-only key.
+    });
+    const STORE_URL = "https://bisco-inc-sandbox.mybigcommerce.com"; // product links go here
+    const MIN_CHARS = 2;     // same rule as the Stencil quick search
+    const WAIT_MS = 150;     // Stencil waits 1200ms. Typesense is fast enough for 150ms.
+    const resultsUrl = text => `index.html?q=${encodeURIComponent(text)}`; // live site: /search.php?search_query=
+
+    const header = document.getElementById("header");
+    const overlay = document.getElementById("search-overlay");
+    const backdrop = document.getElementById("backdrop");
+    const pill = document.getElementById("search__field");             // small header input
+    const big = document.getElementById("search__field-expanded");     // input inside the overlay
+    const results = document.getElementById("results");
+    const status = document.getElementById("status");
+    const openBtn = document.getElementById("open-search");
+
+    const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+    // =====================================================================
+    // 2. Opening and closing the overlay (same behaviour as Stencil)
+    // =====================================================================
+    function openSearch() {
+      header.classList.add("search-active");
+      backdrop.classList.add("is-visible");
+      openBtn.setAttribute("aria-expanded", "true");
+      big.value = pill.value;
+      big.focus();
+      big.setSelectionRange(big.value.length, big.value.length);
+      runSearch();
+    }
+
+    function closeSearch() {
+      header.classList.remove("search-active");
+      backdrop.classList.remove("is-visible");
+      openBtn.setAttribute("aria-expanded", "false");
+      pill.value = big.value.trim(); // keep the header input in step
+    }
+
+    const isOpen = () => header.classList.contains("search-active");
+
+    // Typing in the small header input opens the overlay and moves you into the big input
+    pill.addEventListener("input", () => {
+      if (pill.value.trim()) openSearch();
+    });
+
+    // The magnifier icon and the "try" chips also open it
+    document.querySelectorAll("[data-open-search]").forEach(el =>
+      el.addEventListener("click", () => {
+        if (el.dataset.try) pill.value = el.dataset.try;
+        openSearch();
+      })
+    );
+
+    // Close with Cancel, the Esc key, or a click outside the overlay
+    document.getElementById("close-search").addEventListener("click", e => {
+      e.preventDefault();
+      closeSearch();
+    });
+    document.addEventListener("keydown", e => {
+      if (e.key === "Escape" && isOpen()) closeSearch();
+    });
+    document.addEventListener("click", e => {
+      if (isOpen() && !overlay.contains(e.target) && !e.target.closest("[data-open-search]")) closeSearch();
+    });
+
+    // Pressing Enter goes to the full results page, like Stencil
+    for (const form of [document.getElementById("pill-form"), document.getElementById("large-form")]) {
+      form.addEventListener("submit", e => {
+        e.preventDefault();
+        const text = (isOpen() ? big : pill).value.trim();
+        if (text) window.location.href = resultsUrl(text);
+      });
+    }
+
+    // =====================================================================
+    // 3. Searching
+    // =====================================================================
+    let timer;
+    let latestSearch = 0;
+
+    // Wait until typing pauses, then search
+    big.addEventListener("input", () => {
+      clearTimeout(timer);
+      timer = setTimeout(runSearch, WAIT_MS);
+    });
+
+    async function runSearch() {
+      const text = big.value.trim();
+      const thisSearch = ++latestSearch;
+
+      if (text.length < MIN_CHARS) {
+        results.innerHTML = "";
+        status.textContent = "";
+        return;
+      }
+
+      // One request to Typesense that runs two searches at once
+      let response;
+      try {
+        response = await client.multiSearch.perform({
+          searches: [
+            {
+              // Left column: suggested searches (built by suggestions.js)
+              collection: "search_suggestions",
+              q: text,
+              query_by: "q",
+              sort_by: "_text_match:desc,count:desc,word_count:asc",
+              prioritize_token_position: true, // "cement" beats "dental cements" for "cem"
+              per_page: 6,
+            },
+            {
+              // Right column: products
+              collection: "products",
+              q: text,
+              query_by: "name,sku,brand,categories",
+              query_by_weights: "4,3,2,1", // a match in the name counts most
+              per_page: 4,
+            },
+          ],
+        });
+      } catch (err) {
+        if (thisSearch === latestSearch) {
+          results.innerHTML = `<p class="qs-message">Search is unavailable. Is Typesense running on localhost:8108?</p>`;
+        }
+        return;
+      }
+
+      // If you kept typing, a newer search has started. Ignore this old answer.
+      if (thisSearch !== latestSearch) return;
+
+      const [suggestions, products] = response.results;
+      if (suggestions.error || products.error) {
+        results.innerHTML = `<p class="qs-message">${esc(suggestions.error || products.error)}</p>`;
+        return;
+      }
+      render(text, suggestions, products);
+    }
+
+    // =====================================================================
+    // 4. Drawing the results
+    // =====================================================================
+    function render(text, suggestions, products) {
+      const searches = suggestions.hits || [];
+      const items = products.hits || [];
+      status.textContent = `${products.found} product results for ${text}`;
+
+      // Same wording as the Stencil "no results" message
+      if (!searches.length && !items.length) {
+        results.innerHTML = `<p class="qs-message">0 product results for '${esc(text)}'</p>`;
+        return;
+      }
+
+      results.innerHTML = `
+        <div class="qs-grid">
+          <section class="qs-searches">
+            ${searches.length ? `<h4>Searches</h4><ul>${searches.map(searchLink).join("")}</ul>` : ""}
+          </section>
+          <section class="qs-products">
+            <div class="qs-products__head">
+              <h4>Suggested Products</h4>
+              <a class="qs-viewall" href="${esc(resultsUrl(text))}">View all ${products.found} results <span aria-hidden="true">&rarr;</span></a>
+            </div>
+            ${items.length
+              ? `<div class="qs-cards">${items.map(productCard).join("")}</div>`
+              : `<p class="qs-empty">No products match yet. Try one of the searches.</p>`}
+          </section>
+        </div>`;
+    }
+
+    // Typesense sends back the suggestion with the matched part wrapped in <mark>,
+    // e.g. "<mark>por</mark>celain etchant". We escape everything for safety,
+    // then put the <mark> tags back. CSS turns <mark> into bold.
+    function searchLink(hit) {
+      const marked = hit.highlight?.q?.snippet ?? hit.document.q;
+      const html = esc(marked).replace(/&lt;(\/?)mark&gt;/g, "<$1mark>");
+      return `<li><a href="${esc(resultsUrl(hit.document.q))}">${html}</a></li>`;
+    }
+
+    function productCard({ document: p }) {
+      // import.js stored the small thumbnail. BigCommerce also serves a larger size.
+      const image = (p.image || "").replace(".220.290.", ".386.513.");
+      return `
+        <a class="qs-card" href="${esc(STORE_URL + (p.url || "/"))}">
+          <div class="qs-card__img">${image ? `<img src="${esc(image)}" alt="" loading="lazy" />` : `<span>No image</span>`}</div>
+          <div class="qs-card__body">
+            ${p.sku ? `<span class="qs-tag">${esc(p.sku)}</span>` : ""}
+            <span class="qs-card__name">${esc(p.name)}</span>
+            ${p.price > 0 ? `<span class="qs-card__price">$${p.price.toFixed(2)}</span>` : ""}
+          </div>
+        </a>`;
+    }
+  </script>
+</body>
+</html>
